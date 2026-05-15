@@ -1,0 +1,3 @@
+HOST='://gmail.com'
+USER='xxxx@gmail.com'
+PASSWORD='your_app_password'
