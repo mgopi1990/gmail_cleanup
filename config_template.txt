@@ -1,3 +1,5 @@
-HOST='://gmail.com'
+HOST='imap.gmail.com'
+PORT='993'
 USER='xxxx@gmail.com'
 PASSWORD='your_app_password'
+MAIL_FOLDER='INBOX'
