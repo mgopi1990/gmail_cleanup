@@ -54,9 +54,12 @@ def print_usage():
 
 
 def download_mails(config):
+    mail_folder = config['MAIL_FOLDER']
+    pending_file = os.path.join('mails', sanitize_folder_name(mail_folder), 'pending.txt')
     last_msg_uid = None
+    
     try:
-        with MailBox(config['HOST'], config['PORT']).login(config['USER'], config['PASSWORD'], config['MAIL_FOLDER']) as mailbox:
+        with MailBox(config['HOST'], config['PORT']).login(config['USER'], config['PASSWORD'], mail_folder) as mailbox:
             for msg in mailbox.fetch(AND(all=True)):
                 folder = os.path.join('mails', sanitize_folder_name(mail_folder), sanitize_folder_name(msg.from_ or 'unknown'))
                 os.makedirs(folder, exist_ok=True)
@@ -81,12 +84,23 @@ def download_mails(config):
                     else:
                         f.write("[no body text available]")
 
-                print(f"Saved {filename}")
                 last_msg_uid = msg.uid
 
+                print(f"Saved {last_msg_uid}")
+
+        print(f"\nDownload complete.")
+        
     except Exception as e:
         print(f"Error connecting or running action: {e}")
-        print(f"Last processed message UID: {last_msg_uid}")
+        if last_msg_uid:
+            print(f"Last processed message UID: {last_msg_uid}")
+
+            ## write last msg uid to pending file 
+            os.makedirs(os.path.dirname(pending_file), exist_ok=True)
+            with open(pending_file, 'w', encoding='utf-8') as pf:
+                pf.write(str(last_msg_uid))
+            print(f"Progress saved to {pending_file}")
+
         sys.exit(1)
 
 
@@ -102,21 +116,26 @@ def delete_mails(config, delete_ids_file):
         print('No message IDs found to delete.')
         return
 
-    deleted = []
-    for uid in uids:
-        try:
-            mailbox.delete(uid)
-            deleted.append(uid)
-        except Exception as e:
-            print(f"Failed to delete {uid}: {e}")
+    try:
+        with MailBox(config['HOST'], config['PORT']).login(config['USER'], config['PASSWORD'], config['MAIL_FOLDER']) as mailbox:
+            deleted = []
+            for uid in uids:
+                try:
+                    mailbox.delete(uid)
+                    deleted.append(uid)
+                except Exception as e:
+                    print(f"Failed to delete {uid}: {e}")
 
-    if hasattr(mailbox, 'expunge'):
-        try:
-            mailbox.expunge()
-        except Exception as e:
-            print(f"Failed to expunge mailbox: {e}")
+            if hasattr(mailbox, 'expunge'):
+                try:
+                    mailbox.expunge()
+                except Exception as e:
+                    print(f"Failed to expunge mailbox: {e}")
 
-    print(f"Deleted {len(deleted)} messages.")
+            print(f"Deleted {len(deleted)} messages.")
+    except Exception as e:
+        print(f"Error connecting to mailbox: {e}")
+        sys.exit(1)
 
 
 if __name__ == '__main__':
@@ -131,11 +150,26 @@ if __name__ == '__main__':
 
     config = load_config(config_path)
 
+    # Validate required keys
+    missing = []
+    for k in ('HOST', 'PORT', 'USER', 'PASSWORD', 'MAIL_FOLDER'):
+        if not config.get(k):
+            missing.append(k)
+    if missing:
+        print(f"Missing required config keys: {', '.join(missing)}")
+        sys.exit(1)
+
+    try:
+        port = int(config['PORT'])
+    except ValueError:
+        print(f"Invalid PORT in config: {config['PORT']}")
+        sys.exit(1)
+
     action = sys.argv[2] if len(sys.argv) > 2 else None
 
-    if (action == 'download'):
+    if action == 'download':
         download_mails(config)
-    elif (action == 'delete'):
+    elif action == 'delete':
         if len(sys.argv) < 4:
             print('Delete command requires a delete IDs file.')
             print_usage()
