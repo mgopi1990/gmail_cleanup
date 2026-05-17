@@ -1,38 +1,147 @@
 from imap_tools import MailBox, AND
 import os
 import re
+import sys
+
+DEFAULT_CONFIG_FILE = 'config.txt'
+
 
 def sanitize_folder_name(value):
     value = value.replace('@', '_at_')
     value = re.sub(r'[^A-Za-z0-9._-]', '_', value)
     return value[:255]
 
-# Connect and log in
-with MailBox('imap.gmail.com', 993).login('your_email@gmail.com', 'your_password', 'INBOX') as mailbox:
-    
-    # Fetch all messages in the inbox
-    for msg in mailbox.fetch(AND(all=True)):
-        folder = os.path.join('mails', sanitize_folder_name(msg.from_ or 'unknown'))
-        os.makedirs(folder, exist_ok=True)
 
-        filename = os.path.join(folder, f'{msg.uid}.txt')
-        with open(filename, 'w', encoding='utf-8') as f:
-            f.write(f"UID: {msg.uid}\n")
-            f.write(f"From: {msg.from_}\n")
-            f.write(f"To: {msg.to}\n")
-            f.write(f"Subject: {msg.subject}\n")
-            f.write(f"Date: {msg.date}\n\n")
+def load_config(path):
+    config = {}
+    with open(path, 'r', encoding='utf-8') as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith('#'):
+                continue
+            if '=' not in line:
+                continue
+            key, value = line.split('=', 1)
+            key = key.strip()
+            value = value.strip()
+            if (value.startswith("'") and value.endswith("'")) or (value.startswith('"') and value.endswith('"')):
+                value = value[1:-1]
+            config[key] = value
 
-            f.write("--- Headers ---\n")
-            for header, values in msg.headers.items():
-                f.write(f"{header}: {values}\n")
+    missing = []
+    for k in ('HOST', 'PORT', 'USER', 'PASSWORD', 'MAIL_FOLDER'):
+        if not config.get(k):
+            missing.append(k)
+    if missing:
+        print(f"Missing required config keys: {', '.join(missing)}\nPlease add them to {config_path} or provide a different config file.")
+        sys.exit(1)
 
-            f.write("\n--- Body ---\n")
-            if msg.text:
-                f.write(msg.text)
-            elif msg.html:
-                f.write(msg.html)
-            else:
-                f.write("[no body text available]")
+    try:
+        port = int(config['PORT'])
+    except ValueError:
+        print(f"Invalid PORT in config: {config['PORT']}")
+        sys.exit(1)
 
-        print(f"Saved {filename}")
+    return config
+
+
+def print_usage():
+    print('Usage: python3 imap-tools-client.py config.txt <download|delete> [delete_ids_file]')
+    print('Examples:')
+    print('  python3 imap-tools-client.py')
+    print('  python3 imap-tools-client.py config.txt download')
+    print('  python3 imap-tools-client.py config.txt delete del_msg_id.txt')
+
+
+def download_mails(config):
+    last_msg_uid = None
+    try:
+        with MailBox(config['HOST'], config['PORT']).login(config['USER'], config['PASSWORD'], config['MAIL_FOLDER']) as mailbox:
+            for msg in mailbox.fetch(AND(all=True)):
+                folder = os.path.join('mails', sanitize_folder_name(mail_folder), sanitize_folder_name(msg.from_ or 'unknown'))
+                os.makedirs(folder, exist_ok=True)
+
+                filename = os.path.join(folder, f'{msg.uid}.txt')
+                with open(filename, 'w', encoding='utf-8') as f:
+                    f.write(f"UID: {msg.uid}\n")
+                    f.write(f"From: {msg.from_}\n")
+                    f.write(f"To: {msg.to}\n")
+                    f.write(f"Subject: {msg.subject}\n")
+                    f.write(f"Date: {msg.date}\n\n")
+
+                    f.write("--- Headers ---\n")
+                    for header, values in msg.headers.items():
+                        f.write(f"{header}: {values}\n")
+
+                    f.write("\n--- Body ---\n")
+                    if msg.text:
+                        f.write(msg.text)
+                    elif msg.html:
+                        f.write(msg.html)
+                    else:
+                        f.write("[no body text available]")
+
+                print(f"Saved {filename}")
+                last_msg_uid = msg.uid
+
+    except Exception as e:
+        print(f"Error connecting or running action: {e}")
+        print(f"Last processed message UID: {last_msg_uid}")
+        sys.exit(1)
+
+
+def delete_mails(config, delete_ids_file):
+    if not os.path.exists(delete_ids_file):
+        print(f"Delete IDs file '{delete_ids_file}' not found.")
+        sys.exit(1)
+
+    with open(delete_ids_file, 'r', encoding='utf-8') as f:
+        uids = [line.strip() for line in f if line.strip()]
+
+    if not uids:
+        print('No message IDs found to delete.')
+        return
+
+    deleted = []
+    for uid in uids:
+        try:
+            mailbox.delete(uid)
+            deleted.append(uid)
+        except Exception as e:
+            print(f"Failed to delete {uid}: {e}")
+
+    if hasattr(mailbox, 'expunge'):
+        try:
+            mailbox.expunge()
+        except Exception as e:
+            print(f"Failed to expunge mailbox: {e}")
+
+    print(f"Deleted {len(deleted)} messages.")
+
+
+if __name__ == '__main__':
+    if len(sys.argv) == 1:
+        print_usage()
+        sys.exit(0)
+
+    config_path = sys.argv[1]
+    if not os.path.exists(config_path):
+        print(f"Config file '{config_path}' not found.\nUsage: python3 imap-tools-client.py config.txt <download|delete> [delete_ids_file]")
+        sys.exit(1)
+
+    config = load_config(config_path)
+
+    action = sys.argv[2] if len(sys.argv) > 2 else None
+
+    if (action == 'download'):
+        download_mails(config)
+    elif (action == 'delete'):
+        if len(sys.argv) < 4:
+            print('Delete command requires a delete IDs file.')
+            print_usage()
+            sys.exit(1)
+        delete_mails(config, sys.argv[3])
+    else:
+        print_usage()
+        sys.exit(1)
+
