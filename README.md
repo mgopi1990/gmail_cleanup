@@ -1,5 +1,17 @@
 imap-tools-client
 
+Install
+
+```bash
+mkdir mail_cleanup/
+cd mail_cleanup
+virtualenv .venv
+. .venv/bin/activate
+
+python -m pip install --upgrade pip
+pip install imap-tools
+```
+
 Usage
 
 - Fill `config.txt` with IMAP parameters or provide a custom config file as the first argument.
