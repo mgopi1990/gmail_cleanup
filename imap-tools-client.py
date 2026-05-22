@@ -8,7 +8,10 @@ DEFAULT_CONFIG_FILE = 'config.txt'
 
 
 def sanitize_folder_name(value):
-    value = value.replace('@', '_at_')
+    if '@' in value and value.count('@') == 1:
+        local, domain = value.split('@', 1)
+        domain = domain.replace('.', '_')
+        value = f"{domain}_at_{local}"
     value = re.sub(r'[^A-Za-z0-9._-]', '_', value)
     return value[:255]
 
