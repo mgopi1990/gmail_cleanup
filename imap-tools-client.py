@@ -5,7 +5,7 @@ import sys
 from datetime import time
 
 DEFAULT_CONFIG_FILE = 'config.txt'
-
+MAIL_PARENT_FOLDER = 'mails'
 
 def sanitize_folder_name(value):
     if '@' in value and value.count('@') == 1:
@@ -57,12 +57,12 @@ def print_usage():
     print('  python3 imap-tools-client.py config.txt delete del_msg_id.txt')
 
 
-def download_mails(config, last_msg_uid=1):
-    mail_folder = config['MAIL_FOLDER']
-    pending_file = os.path.join('mails', sanitize_folder_name(mail_folder), 'pending.txt')
+def download_mails(config, mail_folder, pending_file, last_msg_uid=1):
     batch_size = 25  # Process 25 messages at a time
     processed_count = 0
     sleep_time = 5  # Sleep time in seconds between batches
+        
+    os.makedirs(mail_folder, exist_ok=True)
 
     if last_msg_uid == 1:
         print(f"Starting download from the beginning of the mailbox '{mail_folder}'...")
@@ -104,7 +104,7 @@ def download_mails(config, last_msg_uid=1):
 def process_message (msg, mail_folder):
     """Process a batch of messages and save them to disk."""
     try:
-        folder = os.path.join('mails', sanitize_folder_name(mail_folder), sanitize_folder_name(msg.from_ or 'unknown'))
+        folder = os.path.join(mail_folder, sanitize_folder_name(msg.from_ or 'unknown'))
         os.makedirs(folder, exist_ok=True)
 
         filename = os.path.join(folder, f'{msg.uid}.txt')
@@ -195,12 +195,15 @@ if __name__ == '__main__':
     action = sys.argv[2] if len(sys.argv) > 2 else None
 
     if action == 'download':
+        mail_folder = os.path.join(MAIL_PARENT_FOLDER, config['MAIL_FOLDER'])
+        pending_file = os.path.join(mail_folder, 'pending.txt')
+
         last_msg_uid = 1
         # Save progress after each message within the batch
         with open(pending_file, 'r', encoding='utf-8') as pf:
             last_msg_uid = int(pf.read().strip()) if pf.read().strip() else 1
 
-        download_mails(config, last_msg_uid)
+        download_mails(config, mail_folder, pending_file, last_msg_uid)
     elif action == 'delete':
         if len(sys.argv) < 4:
             print('Delete command requires a delete IDs file.')
