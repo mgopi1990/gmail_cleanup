@@ -2,6 +2,7 @@ from imap_tools import MailBox, AND
 import os
 import re
 import sys
+from datetime import time
 
 DEFAULT_CONFIG_FILE = 'config.txt'
 
@@ -53,88 +54,78 @@ def print_usage():
     print('  python3 imap-tools-client.py config.txt delete del_msg_id.txt')
 
 
-def download_mails(config):
+def download_mails(config, last_msg_uid=1):
     mail_folder = config['MAIL_FOLDER']
     pending_file = os.path.join('mails', sanitize_folder_name(mail_folder), 'pending.txt')
-    last_msg_uid = None
-    batch_size = 50  # Process 50 messages at a time
+    batch_size = 25  # Process 25 messages at a time
     processed_count = 0
-    
+    sleep_time = 5  # Sleep time in seconds between batches
+
+    if last_msg_uid == 1:
+        print(f"Starting download from the beginning of the mailbox '{mail_folder}'...")
+    else:
+        print(f"Resuming download from UID {last_msg_uid} in mailbox '{mail_folder}'...")
+
     try:
         with MailBox(config['HOST'], config['PORT']).login(config['USER'], config['PASSWORD'], mail_folder) as mailbox:
             total = mailbox.total  # Get total message count
             print(f"Total messages to download: {total}")
-            
-            # Fetch all messages with pagination using bulk=True for optimized performance
-            messages = mailbox.fetch(AND(all=True), mark_seen=False, bulk=True)
-            batch = []
-            
-            for msg in messages:
-                batch.append(msg)
-                
-                # Process batch when it reaches batch_size
-                if len(batch) >= batch_size:
-                    _process_message_batch(batch, mail_folder, pending_file)
-                    processed_count += len(batch)
-                    last_msg_uid = batch[-1].uid
-                    print(f"Progress: {processed_count}/{total} messages downloaded (Last UID: {last_msg_uid})")
-                    batch = []
-            
-            # Process remaining messages in final batch
-            if batch:
-                _process_message_batch(batch, mail_folder, pending_file)
-                processed_count += len(batch)
-                last_msg_uid = batch[-1].uid
-                print(f"Progress: {processed_count}/{total} messages downloaded (Last UID: {last_msg_uid})")
 
-        print(f"\nDownload complete. Total messages processed: {processed_count}")
+            for start_uid in range(last_msg_uid, total, batch_size):
+                messages = mailbox.fetch(f'UID {start_uid}:{start_uid+batch_size-1}', mark_seen=False, bulk=True)
+            
+                for msg in messages:
+                    process_message(msg, mail_folder)
+
+                processed_count += batch_size
+                print(f"Progress: {processed_count}/{total} messages downloaded (Last UID: {last_msg_uid})")
+                last_msg_uid = msg.uid  # Update last processed UID after each batch 
+
+                time.sleep(sleep_time)  # Sleep briefly to avoid overwhelming the server
+
+
+            print(f"\nDownload complete. Total messages processed: {processed_count}/{total}")
         
     except Exception as e:
         print(f"Error connecting or running action: {e}")
-        if last_msg_uid:
-            print(f"Last processed message UID: {last_msg_uid}")
-            os.makedirs(os.path.dirname(pending_file), exist_ok=True)
-            with open(pending_file, 'w', encoding='utf-8') as pf:
-                pf.write(str(last_msg_uid))
-            print(f"Progress saved to {pending_file}")
+
+        # Save progress after each message within the batch
+        os.makedirs(os.path.dirname(pending_file), exist_ok=True)
+        with open(pending_file, 'w', encoding='utf-8') as pf:
+            pf.write(str(msg.uid))
+        print(f"Progress saved to {pending_file}")
 
         sys.exit(1)
 
 
-def _process_message_batch(batch, mail_folder, pending_file):
+def process_message (msg, mail_folder):
     """Process a batch of messages and save them to disk."""
-    for msg in batch:
-        try:
-            folder = os.path.join('mails', sanitize_folder_name(mail_folder), sanitize_folder_name(msg.from_ or 'unknown'))
-            os.makedirs(folder, exist_ok=True)
+    try:
+        folder = os.path.join('mails', sanitize_folder_name(mail_folder), sanitize_folder_name(msg.from_ or 'unknown'))
+        os.makedirs(folder, exist_ok=True)
 
-            filename = os.path.join(folder, f'{msg.uid}.txt')
-            with open(filename, 'w', encoding='utf-8') as f:
-                f.write(f"UID: {msg.uid}\n")
-                f.write(f"From: {msg.from_}\n")
-                f.write(f"To: {msg.to}\n")
-                f.write(f"Subject: {msg.subject}\n")
-                f.write(f"Date: {msg.date}\n\n")
+        filename = os.path.join(folder, f'{msg.uid}.txt')
+        with open(filename, 'w', encoding='utf-8') as f:
+            f.write(f"UID: {msg.uid}\n")
+            f.write(f"From: {msg.from_}\n")
+            f.write(f"To: {msg.to}\n")
+            f.write(f"Subject: {msg.subject}\n")
+            f.write(f"Date: {msg.date}\n\n")
 
-                f.write("--- Headers ---\n")
-                for header, values in msg.headers.items():
-                    f.write(f"{header}: {values}\n")
+            f.write("--- Headers ---\n")
+            for header, values in msg.headers.items():
+                f.write(f"{header}: {values}\n")
 
-                f.write("\n--- Body ---\n")
-                if msg.text:
-                    f.write(msg.text)
-                elif msg.html:
-                    f.write(msg.html)
-                else:
-                    f.write("[no body text available]")
+            f.write("\n--- Body ---\n")
+            if msg.text:
+                f.write(msg.text)
+            elif msg.html:
+                f.write(msg.html)
+            else:
+                f.write("[no body text available]")
 
-            # Save progress after each message within the batch
-            os.makedirs(os.path.dirname(pending_file), exist_ok=True)
-            with open(pending_file, 'w', encoding='utf-8') as pf:
-                pf.write(str(msg.uid))
-                
-        except Exception as e:
-            print(f"Failed to save message {msg.uid}: {e}")
+    except Exception as e:
+        print(f"Failed to save message {msg.uid}: {e}")
 
 
 def delete_mails(config, delete_ids_file):
@@ -201,7 +192,12 @@ if __name__ == '__main__':
     action = sys.argv[2] if len(sys.argv) > 2 else None
 
     if action == 'download':
-        download_mails(config)
+        last_msg_uid = 1
+        # Save progress after each message within the batch
+        with open(pending_file, 'r', encoding='utf-8') as pf:
+            last_msg_uid = int(pf.read().strip()) if pf.read().strip() else 1
+
+        download_mails(config, last_msg_uid)
     elif action == 'delete':
         if len(sys.argv) < 4:
             print('Delete command requires a delete IDs file.')
