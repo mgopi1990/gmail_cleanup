@@ -83,9 +83,6 @@ def download_mails(config, mail_folder, pending_file, status_file, last_msg_uid=
 
     try:
         with MailBox(config['HOST'], config['PORT']).login(config['USER'], config['PASSWORD'], config['MAIL_FOLDER']) as mailbox:
-            total = mailbox.total
-            print(f"Total messages to download: {total}")
-
             last_success_uid = 1
             with open(status_file, 'a', encoding='utf-8') as sf:
                 messages = mailbox.fetch(criteria, mark_seen=False, bulk=True)
@@ -102,7 +99,7 @@ def download_mails(config, mail_folder, pending_file, status_file, last_msg_uid=
                         save_pending_uid(pending_file, last_success_uid)
                         time.sleep(sleep_time)
 
-            print(f"\nDownload complete. Total messages processed: {processed_count}/{total}")
+            print(f"\nDownload complete. Total messages processed: {processed_count}")
     except Exception as e:
         print(f"Error connecting or running action: {e}")
         sys.exit(1)
