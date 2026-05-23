@@ -5,6 +5,7 @@ import sys
 from datetime import time
 
 DEFAULT_CONFIG_FILE = 'config.txt'
+PENDING_FILE = 'pending.txt'
 MAIL_PARENT_FOLDER = 'mails'
 
 def sanitize_folder_name(value):
@@ -216,7 +217,7 @@ if __name__ == '__main__':
 
     if action == 'download':
         mail_folder = os.path.join(MAIL_PARENT_FOLDER, config['MAIL_FOLDER'])
-        pending_file = os.path.join(mail_folder, 'pending.txt')
+        pending_file = os.path.join(mail_folder, PENDING_FILE)
 
         last_msg_uid = 1
         # Save progress after each message within the batch
