@@ -87,7 +87,7 @@ def download_mails(config, mail_folder, pending_file, status_file, last_msg_uid=
         with MailBox(config['HOST'], config['PORT']).login(config['USER'], config['PASSWORD'], config['MAIL_FOLDER']) as mailbox:
             last_success_uid = 1
             with open(status_file, 'a', encoding='utf-8') as sf:
-                messages = mailbox.fetch(criteria, mark_seen=False, bulk=True)
+                messages = mailbox.fetch(criteria, mark_seen=False, bulk=batch_size)
                 for msg in messages:
                     ret_status = process_message(msg, mail_folder)
                     if ret_status != 0:
