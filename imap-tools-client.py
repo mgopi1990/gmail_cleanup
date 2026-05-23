@@ -101,7 +101,7 @@ def download_mails(config, mail_folder, pending_file, status_file, last_msg_uid=
                         save_pending_uid(pending_file, last_success_uid)
                         time.sleep(sleep_time)
 
-            print(f"\nDownload complete. Total messages processed: {processed_count}")
+            print(f"\nDownload complete. Total messages processed: {processed_count}/{total}")
     except Exception as e:
         print(f"Error connecting or running action: {e}")
         sys.exit(1)
