@@ -6,6 +6,7 @@ from datetime import time
 
 DEFAULT_CONFIG_FILE = 'config.txt'
 PENDING_FILE = 'pending.txt'
+FETCH_STATUS_FILE = 'status.txt'
 MAIL_PARENT_FOLDER = 'mails'
 
 def sanitize_folder_name(value):
@@ -58,17 +59,22 @@ def print_usage():
     print('  python3 imap-tools-client.py config.txt delete del_msg_id.txt')
 
 
-def download_mails(config, mail_folder, pending_file, last_msg_uid=1):
+def download_mails(config, mail_folder, pending_file, status_file, last_msg_uid=1):
     batch_size = 25  # Process 25 messages at a time
     processed_count = 0
     sleep_time = 5  # Sleep time in seconds between batches
-
-    os.makedirs(mail_folder, exist_ok=True)
 
     if last_msg_uid == 1:
         print(f"Starting download from the beginning of the mailbox '{mail_folder}'...")
     else:
         print(f"Resuming download from UID {last_msg_uid} in mailbox '{mail_folder}'...")
+
+    os.makedirs(mail_folder, exist_ok=True)
+
+    sf = open(status_file, 'w', encoding='utf-8') 
+    if sf == None:
+        print(f"Failed to open status file '{status_file}' for writing.")
+        sys.exit(1)
 
     try:
         with MailBox(config['HOST'], config['PORT']).login(config['USER'], config['PASSWORD'], mail_folder) as mailbox:
@@ -79,7 +85,9 @@ def download_mails(config, mail_folder, pending_file, last_msg_uid=1):
                 messages = mailbox.fetch(f'UID {start_uid}:{start_uid+batch_size-1}', mark_seen=False, bulk=True)
             
                 for msg in messages:
-                    process_message(msg, mail_folder)
+                    ret_status = process_message(msg, mail_folder)
+                    if (ret_status != 0):
+                        sf.write(f"{msg.uid}: {ret_status}\n")
 
                 processed_count += batch_size
                 print(f"Progress: {processed_count}/{total} messages downloaded (Last UID: {last_msg_uid})")
@@ -87,14 +95,12 @@ def download_mails(config, mail_folder, pending_file, last_msg_uid=1):
 
                 time.sleep(sleep_time)  # Sleep briefly to avoid overwhelming the server
 
-
             print(f"\nDownload complete. Total messages processed: {processed_count}/{total}")
         
     except Exception as e:
         print(f"Error connecting or running action: {e}")
 
         # Save progress after each message within the batch
-        os.makedirs(os.path.dirname(pending_file), exist_ok=True)
         with open(pending_file, 'w', encoding='utf-8') as pf:
             pf.write(str(msg.uid))
         print(f"Progress saved to {pending_file}")
@@ -147,9 +153,13 @@ def process_message (msg, mail_folder):
                         att_file.write(attachment.payload)
                 except Exception as att_err:
                     print(f"Failed to save attachment {attachment.filename} for UID {msg.uid}: {att_err}")
+                    return -2
 
     except Exception as e:
         print(f"Failed to save message {msg.uid}: {e}")
+        return -1
+    
+    return 0  # Success
 
 
 def delete_mails(config, delete_ids_file):
@@ -218,6 +228,7 @@ if __name__ == '__main__':
     if action == 'download':
         mail_folder = os.path.join(MAIL_PARENT_FOLDER, config['MAIL_FOLDER'])
         pending_file = os.path.join(mail_folder, PENDING_FILE)
+        status_file = os.path.join(mail_folder, FETCH_STATUS_FILE)
 
         last_msg_uid = 1
         # Save progress after each message within the batch
