@@ -1,3 +1,5 @@
+#!/usr/bin/env python3
+
 from imap_tools import MailBox
 import os
 import re
