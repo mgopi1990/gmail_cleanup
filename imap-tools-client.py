@@ -86,7 +86,7 @@ def download_mails(config, mail_folder, pending_file, status_file, last_msg_uid=
             print(f"Total messages to download: {total}")
 
             last_success_uid = 1
-            with open(status_file, 'w', encoding='utf-8') as sf:
+            with open(status_file, 'a', encoding='utf-8') as sf:
                 messages = mailbox.fetch(criteria, mark_seen=False, bulk=True)
                 for msg in messages:
                     ret_status = process_message(msg, mail_folder)
