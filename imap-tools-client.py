@@ -82,7 +82,7 @@ def download_mails(config, mail_folder, pending_file, status_file, last_msg_uid=
     os.makedirs(mail_folder, exist_ok=True)
 
     try:
-        with MailBox(config['HOST'], config['PORT']).login(config['USER'], config['PASSWORD'], mail_folder) as mailbox:
+        with MailBox(config['HOST'], config['PORT']).login(config['USER'], config['PASSWORD'], config['MAIL_FOLDER']) as mailbox:
             total = mailbox.total
             print(f"Total messages to download: {total}")
 
