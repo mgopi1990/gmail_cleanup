@@ -61,7 +61,7 @@ def download_mails(config, mail_folder, pending_file, last_msg_uid=1):
     batch_size = 25  # Process 25 messages at a time
     processed_count = 0
     sleep_time = 5  # Sleep time in seconds between batches
-        
+
     os.makedirs(mail_folder, exist_ok=True)
 
     if last_msg_uid == 1:
@@ -112,6 +112,8 @@ def process_message (msg, mail_folder):
             f.write(f"UID: {msg.uid}\n")
             f.write(f"From: {msg.from_}\n")
             f.write(f"To: {msg.to}\n")
+            f.write(f"Cc: {msg.cc or '(none)'}\n")
+            f.write(f"Bcc: {msg.bcc or '(none)'}\n")
             f.write(f"Subject: {msg.subject}\n")
             f.write(f"Date: {msg.date}\n\n")
 
@@ -126,6 +128,24 @@ def process_message (msg, mail_folder):
                 f.write(msg.html)
             else:
                 f.write("[no body text available]")
+
+            if msg.attachments:
+                f.write("\n\n--- Attachments ---\n")
+                for attachment in msg.attachments:
+                    size_kb = len(attachment.payload) / 1024
+                    f.write(f"{attachment.filename}: {size_kb:.2f} KB\n")
+
+        # Save attachments to a UID-named subdirectory
+        if msg.attachments:
+            attachment_folder = os.path.join(folder, str(msg.uid))
+            os.makedirs(attachment_folder, exist_ok=True)
+            for attachment in msg.attachments:
+                try:
+                    att_filename = os.path.join(attachment_folder, attachment.filename or 'unnamed')
+                    with open(att_filename, 'wb') as att_file:
+                        att_file.write(attachment.payload)
+                except Exception as att_err:
+                    print(f"Failed to save attachment {attachment.filename} for UID {msg.uid}: {att_err}")
 
     except Exception as e:
         print(f"Failed to save message {msg.uid}: {e}")
