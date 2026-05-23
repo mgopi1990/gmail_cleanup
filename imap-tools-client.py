@@ -57,6 +57,7 @@ def print_usage():
     print('  python3 imap-tools-client.py')
     print('  python3 imap-tools-client.py config.txt download')
     print('  python3 imap-tools-client.py config.txt delete del_msg_id.txt')
+    print('  python3 imap-tools-client.py config.txt listdir')
 
 
 def save_pending_uid(pending_file, uid):
@@ -104,6 +105,19 @@ def download_mails(config, mail_folder, pending_file, status_file, last_msg_uid=
             print(f"\nDownload complete. Total messages processed: {processed_count}/{total}")
     except Exception as e:
         print(f"Error connecting or running action: {e}")
+        sys.exit(1)
+
+
+def list_folders(config, subscribed_only=False):
+    """List remote mailbox folders and print their names, delimiters and flags."""
+    try:
+        with MailBox(config['HOST'], config['PORT']).login(config['USER'], config['PASSWORD']) as mailbox:
+            folders = mailbox.folder.list('', '*', subscribed_only)
+            for f in folders:
+                flags = ' '.join(f.flags) if f.flags else '(none)'
+                print(f"{f.name}  delim={f.delim}  flags={flags}")
+    except Exception as e:
+        print(f"Error listing folders: {e}")
         sys.exit(1)
 
 
@@ -237,6 +251,9 @@ if __name__ == '__main__':
                     last_msg_uid = int(content)
 
         download_mails(config, mail_folder, pending_file, status_file, last_msg_uid)
+    elif action == 'listdir':
+        # List remote mailbox folders
+        list_folders(config)
     elif action == 'delete':
         if len(sys.argv) < 4:
             print('Delete command requires a delete IDs file.')
