@@ -73,7 +73,7 @@ def save_pending_uid(pending_file, uid):
 def download_mails(config, mail_folder, pending_file, status_file, last_msg_uid=1):
     batch_size = 25  # Write status after each batch of messages
     processed_count = 0
-    sleep_time = 5  # Sleep time in seconds between batches
+    sleep_time = 1  # Sleep time in seconds between batches
 
     criteria = 'ALL' if last_msg_uid <= 1 else f'UID {last_msg_uid + 1}:*'
     if last_msg_uid <= 1:
